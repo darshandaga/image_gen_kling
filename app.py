@@ -2,7 +2,15 @@
 import streamlit as st
 
 from src.prompts import build_edit_prompt, build_existing_model_prompt, build_new_model_prompt
-from src.ui_components import get_api_key, jewellery_item_inputs, prompt_override_box, run_generation
+from src.ui_components import (
+    get_api_key,
+    jewellery_item_inputs,
+    prompt_override_box,
+    render_chat_view,
+    render_variations_picker,
+    run_generation,
+    run_generation_to_variations,
+)
 
 st.set_page_config(page_title="Jewellery Image Studio", layout="wide")
 
@@ -23,8 +31,18 @@ def render_sidebar():
 
 
 def render_new_model_tab(resolution, aspect_ratio, n_variations):
-    """Tab 1: N jewellery images -> generate a new Indian model wearing them."""
+    """Tab 1: N jewellery images -> generate a new Indian model wearing them, then a
+    variation picker, then a conversational chat to keep refining the picked image."""
     st.subheader("Put jewellery on a newly generated Indian model")
+
+    phase = st.session_state.get("t1_phase", "form")
+    if phase == "variations":
+        render_variations_picker("t1")
+        return
+    if phase == "chat":
+        render_chat_view("t1", resolution, aspect_ratio, "new_model_chat")
+        return
+
     st.caption("Upload any number of jewellery reference photos. Pick a type for each — that's all that's required.")
 
     files = st.file_uploader(
@@ -47,7 +65,13 @@ def render_new_model_tab(resolution, aspect_ratio, n_variations):
 
     if st.button("Generate", key="t1_generate", type="primary"):
         images_bytes = [f.getvalue() for f in files]
-        run_generation(prompt, images_bytes, resolution, aspect_ratio, n_variations, "new_model")
+        references = [
+            {**item, "bytes": img_bytes} for item, img_bytes in zip(items, images_bytes)
+        ]
+        run_generation_to_variations(
+            prompt, images_bytes, resolution, aspect_ratio, n_variations, "new_model", "t1",
+            references=references,
+        )
 
 
 def render_existing_model_tab(resolution, aspect_ratio, n_variations):

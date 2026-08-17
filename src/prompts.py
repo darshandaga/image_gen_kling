@@ -72,6 +72,46 @@ def build_existing_model_prompt(items, model_index):
     return "\n".join([model_line] + build_jewellery_lines(items) + [scale_line])
 
 
+def build_chat_edit_prompt(instruction, reference_items=None):
+    """Build a chat-turn edit prompt. `reference_items` (if any) are jewellery reference
+    photos reattached for this turn only, pre-renumbered to positions 1..len(reference_items);
+    the current/latest image is always appended as the final image in that same list. With
+    no reference_items, this is a plain single-image edit of the current image."""
+    reference_items = reference_items or []
+    current_image_index = len(reference_items) + 1
+    lines = build_jewellery_lines(reference_items)
+    lines.append(
+        f"<<<image_{current_image_index}>>> is the current version of the image to edit. "
+        f"Apply this edit: {instruction.strip()} "
+        "Keep everything else in the image (subject identity, composition, jewellery, "
+        "outfit) unchanged except for the requested edit."
+    )
+    return "\n".join(lines)
+
+
+def build_turn_context(instruction, references, selected_indices, current_bytes):
+    """Assemble a chat turn's prompt + matching image list from the reattachment decision.
+
+    `references`: list of {index, kind, description, placement, bytes} for the original
+    jewellery reference photos (stable 1-based `index`, as captured at upload time).
+    `selected_indices`: already-validated reference indices to reattach this turn, in the
+    order they should appear in the prompt/image list.
+    `current_bytes`: the latest image, always appended last.
+
+    Returns (prompt, images_bytes_list) — the image list always matches the prompt's
+    <<<image_N>>> references for this turn (reattached references first, current image last).
+    """
+    by_index = {r["index"]: r for r in references}
+    selected = [by_index[i] for i in selected_indices if i in by_index]
+    renumbered = [
+        {"index": pos + 1, "kind": r["kind"], "description": r["description"], "placement": r["placement"]}
+        for pos, r in enumerate(selected)
+    ]
+    prompt = build_chat_edit_prompt(instruction, reference_items=renumbered)
+    images_bytes_list = [r["bytes"] for r in selected] + [current_bytes]
+    return prompt, images_bytes_list
+
+
 def build_edit_prompt(instruction):
     """Free-text edit instruction -> a prompt for editing an uploaded source image."""
     return (
