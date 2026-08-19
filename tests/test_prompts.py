@@ -1,5 +1,11 @@
 """Unit tests for the pure chat-turn prompt-building logic (no network calls)."""
-from src.prompts import build_chat_edit_prompt, build_turn_context
+from src.prompts import (
+    build_chat_edit_prompt,
+    build_edit_prompt,
+    build_item_summary,
+    build_turn_context,
+    is_skip_phrase,
+)
 
 NECKLACE = {"index": 1, "kind": "Necklace / Pendant", "description": "diamond flower-cluster", "placement": "around her neck"}
 EARRINGS = {"index": 2, "kind": "Earrings (pair)", "description": "gold hoops", "placement": "on both ears"}
@@ -72,3 +78,30 @@ def test_turn_context_ignores_indices_not_present_in_references():
     prompt, images = build_turn_context("edit", REFERENCES, [99], b"current-bytes")
     assert images == [b"current-bytes"]
     assert "image_2" not in prompt
+
+
+def test_is_skip_phrase_matches_known_phrases_case_and_punctuation_insensitively():
+    for text in ["skip", "Skip.", "SURPRISE ME", "none.", "  no  ", "surprise me!"]:
+        assert is_skip_phrase(text), text
+
+
+def test_is_skip_phrase_rejects_a_real_description():
+    assert not is_skip_phrase("wearing a deep red silk saree, soft curled hair")
+
+
+def test_build_edit_prompt_references_source_image_and_instruction():
+    prompt = build_edit_prompt("add sunglasses")
+    assert "<<<image_1>>> is the source image." in prompt
+    assert "add sunglasses" in prompt
+    assert "image_2" not in prompt
+
+
+def test_build_item_summary_lists_each_item_with_description():
+    items = [
+        {"index": 1, "kind": "Necklace / Pendant", "description": "diamond flower-cluster"},
+        {"index": 2, "kind": "Bangle", "description": ""},
+    ]
+    summary = build_item_summary(items)
+    assert "image_1: Necklace / Pendant — diamond flower-cluster" in summary
+    assert "image_2: Bangle" in summary
+    assert "image_2: Bangle —" not in summary

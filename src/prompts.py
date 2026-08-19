@@ -21,6 +21,20 @@ JEWELLERY_TYPES = {
     "Other": "on her, in the most natural position for this type of jewellery",
 }
 
+# Recognized ways of saying "don't ask me, just decide" to the model-look question — matched
+# after lowercasing/stripping so the phrase never gets embedded literally into the prompt.
+SKIP_PHRASES = {
+    "skip", "surprise me", "surprise", "none", "no", "nope", "nothing", "n/a", "na",
+    "whatever", "you decide", "up to you", "your call", "anything",
+}
+
+
+def is_skip_phrase(text):
+    """True if `text` is a recognized "let the model decide" reply to the model-look
+    question, rather than an actual description to use."""
+    return text.strip().lower().strip(".!? ") in SKIP_PHRASES
+
+
 STYLE_BLOCK = (
     "CRITICAL SCALE REQUIREMENT: keep every jewellery piece at realistic, true-to-life size and "
     "proportion against her face/body — do not enlarge, exaggerate, or stack designs. Match each "
@@ -110,6 +124,22 @@ def build_turn_context(instruction, references, selected_indices, current_bytes)
     prompt = build_chat_edit_prompt(instruction, reference_items=renumbered)
     images_bytes_list = [r["bytes"] for r in selected] + [current_bytes]
     return prompt, images_bytes_list
+
+
+def build_item_summary(items):
+    """items: list of {index, kind, description} -> a human-readable chat message
+    summarizing what was auto-detected, asking the user to confirm or correct it."""
+    lines = []
+    for it in items:
+        line = f"image_{it['index']}: {it['kind']}"
+        if it["description"]:
+            line += f" — {it['description']}"
+        lines.append(line)
+    return (
+        "Here's what I detected:\n" + "\n".join(lines) +
+        "\n\nReply to confirm, or tell me what to correct "
+        "(e.g. \"image 2 is actually a bracelet\")."
+    )
 
 
 def build_edit_prompt(instruction):
